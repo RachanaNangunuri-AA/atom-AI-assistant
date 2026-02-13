@@ -27,6 +27,18 @@ final class MessageComposerViewModel: NSObject, ObservableObject {
         requestPermissions()
     }
 
+    deinit {
+        // Clean up audio resources
+        if audioEngine.isRunning {
+            audioEngine.stop()
+            audioEngine.inputNode.removeTap(onBus: 0)
+        }
+        recognitionTask?.cancel()
+        if synthesizer.isSpeaking {
+            synthesizer.stopSpeaking(at: .immediate)
+        }
+    }
+
     // MARK: - Text Management
     func clearText() {
         text = ""
