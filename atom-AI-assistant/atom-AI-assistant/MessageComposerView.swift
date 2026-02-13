@@ -2,6 +2,7 @@ import SwiftUI
 internal import Speech
 import PhotosUI
 import UniformTypeIdentifiers
+import QuickLook
 
 struct MessageComposerView: View {
     @StateObject private var vm = MessageComposerViewModel()
@@ -10,6 +11,8 @@ struct MessageComposerView: View {
     @State private var selectedImages: [UIImage] = []
     @State private var selectedDocuments: [URL] = []
     @State private var showingAttachmentOptions = false
+    @State private var previewImage: PreviewImage?
+    @State private var previewDocument: PreviewDocument?
 
     var onSend: (String, [UIImage], [URL]) -> Void
 
@@ -33,8 +36,11 @@ struct MessageComposerView: View {
                                     Image(uiImage: selectedImages[index])
                                         .resizable()
                                         .scaledToFill()
-                                        .frame(width: 60, height: 60)
+                                        .frame(width: 80, height: 80)
                                         .clipShape(RoundedRectangle(cornerRadius: 8))
+                                        .onTapGesture {
+                                            previewImage = PreviewImage(image: selectedImages[index])
+                                        }
                                     
                                     Button {
                                         selectedImages.remove(at: index)
@@ -49,17 +55,20 @@ struct MessageComposerView: View {
                             
                             ForEach(selectedDocuments.indices, id: \.self) { index in
                                 ZStack(alignment: .topTrailing) {
-                                    VStack(spacing: 2) {
+                                    VStack(spacing: 4) {
                                         Image(systemName: "doc.fill")
-                                            .font(.system(size: 24))
+                                            .font(.system(size: 28))
                                             .foregroundStyle(.blue)
                                         Text(selectedDocuments[index].lastPathComponent)
                                             .font(.caption2)
-                                            .lineLimit(1)
+                                            .lineLimit(2)
                                     }
-                                    .frame(width: 60, height: 60)
+                                    .frame(width: 80, height: 80)
                                     .background(Color(.secondarySystemGroupedBackground))
                                     .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    .onTapGesture {
+                                        previewDocument = PreviewDocument(url: selectedDocuments[index])
+                                    }
                                     
                                     Button {
                                         selectedDocuments.remove(at: index)
@@ -91,7 +100,7 @@ struct MessageComposerView: View {
                         .scrollContentBackground(.hidden)
                         .padding(.horizontal, 12)
                         .padding(.top, 2)
-                        .frame(minHeight: 80, maxHeight: 120)
+                        .frame(height: 120)
                         .accessibilityLabel("Message input")
                 }
 
@@ -183,6 +192,122 @@ struct MessageComposerView: View {
         .sheet(isPresented: $showingDocumentPicker) {
             DocumentPicker(selectedDocuments: $selectedDocuments)
         }
+        .sheet(item: $previewImage) { item in
+            ImageViewerSheet(image: item.image)
+        }
+        .sheet(item: $previewDocument) { item in
+            DocumentViewerSheet(documentURL: item.url)
+        }
+    }
+}
+
+// MARK: - Image Viewer Sheet
+struct ImageViewerSheet: View {
+    let image: UIImage
+    @Environment(\.dismiss) private var dismiss
+    @State private var scale: CGFloat = 1.0
+    @State private var lastScale: CGFloat = 1.0
+    
+    var body: some View {
+        NavigationView {
+            GeometryReader { geometry in
+                ScrollView([.horizontal, .vertical], showsIndicators: false) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: geometry.size.width * scale,
+                               height: geometry.size.height * scale)
+                        .scaleEffect(scale)
+                        .gesture(
+                            MagnificationGesture()
+                                .onChanged { value in
+                                    scale = lastScale * value
+                                }
+                                .onEnded { _ in
+                                    lastScale = scale
+                                    if scale < 1.0 {
+                                        withAnimation {
+                                            scale = 1.0
+                                            lastScale = 1.0
+                                        }
+                                    }
+                                }
+                        )
+                }
+                .frame(width: geometry.size.width, height: geometry.size.height)
+            }
+            .background(Color.black)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                    .foregroundStyle(.white)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Document Viewer Sheet
+struct DocumentViewerSheet: View {
+    let documentURL: URL
+    @Environment(\.dismiss) private var dismiss
+    
+    var body: some View {
+        NavigationView {
+            DocumentPreview(url: documentURL)
+                .navigationBarTitleDisplayMode(.inline)
+                .navigationTitle(documentURL.lastPathComponent)
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("Done") {
+                            dismiss()
+                        }
+                    }
+                }
+        }
+    }
+}
+
+// MARK: - Document Preview
+struct DocumentPreview: UIViewControllerRepresentable {
+    let url: URL
+    
+    func makeUIViewController(context: Context) -> QLPreviewController {
+        let controller = QLPreviewController()
+        controller.dataSource = context.coordinator
+        // Start accessing security-scoped resource if needed
+        _ = url.startAccessingSecurityScopedResource()
+        return controller
+    }
+    
+    func updateUIViewController(_ uiViewController: QLPreviewController, context: Context) {}
+    
+    func makeCoordinator() -> Coordinator {
+        Coordinator(url: url)
+    }
+    
+    static func dismantleUIViewController(_ uiViewController: QLPreviewController, coordinator: Coordinator) {
+        // Stop accessing security-scoped resource
+        coordinator.url.stopAccessingSecurityScopedResource()
+    }
+    
+    class Coordinator: NSObject, QLPreviewControllerDataSource {
+        let url: URL
+        
+        init(url: URL) {
+            self.url = url
+        }
+        
+        func numberOfPreviewItems(in controller: QLPreviewController) -> Int {
+            return 1
+        }
+        
+        func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
+            return url as QLPreviewItem
+        }
     }
 }
 
@@ -247,7 +372,7 @@ struct DocumentPicker: UIViewControllerRepresentable {
             .jpeg,
             .item
         ]
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes, asCopy: true)
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes, asCopy: false)
         picker.allowsMultipleSelection = true
         picker.delegate = context.coordinator
         return picker
@@ -267,7 +392,12 @@ struct DocumentPicker: UIViewControllerRepresentable {
         }
         
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            parent.selectedDocuments.append(contentsOf: urls)
+            // Keep security-scoped resource access for these URLs
+            for url in urls {
+                // Start accessing - we'll stop when we're done with the file
+                // The caller is responsible for managing access
+                parent.selectedDocuments.append(url)
+            }
             parent.dismiss()
         }
         

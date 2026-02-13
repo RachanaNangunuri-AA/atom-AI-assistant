@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import QuickLook
 
 struct Message: Identifiable {
     let id = UUID()
@@ -14,8 +15,21 @@ struct Message: Identifiable {
     let documents: [URL]
 }
 
+// MARK: - Preview Item Wrappers
+struct PreviewImage: Identifiable {
+    let id = UUID()
+    let image: UIImage
+}
+
+struct PreviewDocument: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
 struct ContentView: View {
     @State private var messages: [Message] = []
+    @State private var previewImage: PreviewImage?
+    @State private var previewDocument: PreviewDocument?
 
     var body: some View {
         VStack(spacing: 12) {
@@ -29,12 +43,11 @@ struct ContentView: View {
             }
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(messages) { message in
                         VStack(alignment: .leading, spacing: 8) {
                             if !message.text.isEmpty {
                                 Text(message.text)
-                                    .padding(12)
                                     .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemGroupedBackground)))
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -48,6 +61,9 @@ struct ContentView: View {
                                                 .scaledToFill()
                                                 .frame(width: 120, height: 120)
                                                 .clipShape(RoundedRectangle(cornerRadius: 12))
+                                                .onTapGesture {
+                                                    previewImage = PreviewImage(image: message.images[index])
+                                                }
                                         }
                                     }
                                 }
@@ -65,17 +81,29 @@ struct ContentView: View {
                                         }
                                         .padding(8)
                                         .background(RoundedRectangle(cornerRadius: 8).fill(Color(.tertiarySystemGroupedBackground)))
+                                        .onTapGesture {
+                                            previewDocument = PreviewDocument(url: message.documents[index])
+                                        }
                                     }
                                 }
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        
+                        Divider()
+                            .padding(.vertical, 8)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(.horizontal, 12)
+        .sheet(item: $previewImage) { item in
+            ImageViewerSheet(image: item.image)
+        }
+        .sheet(item: $previewDocument) { item in
+            DocumentViewerSheet(documentURL: item.url)
+        }
     }
 }
 

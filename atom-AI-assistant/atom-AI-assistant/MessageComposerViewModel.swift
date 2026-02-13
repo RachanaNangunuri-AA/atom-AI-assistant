@@ -55,7 +55,7 @@ final class MessageComposerViewModel: NSObject, ObservableObject {
                 self?.speechAuthorized = status
             }
         }
-        AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
+        AVAudioApplication.requestRecordPermission { [weak self] granted in
             DispatchQueue.main.async {
                 self?.micAuthorized = granted
             }
@@ -84,7 +84,7 @@ final class MessageComposerViewModel: NSObject, ObservableObject {
         let audioSession = AVAudioSession.sharedInstance()
         do {
             // Combine play & record so system can duck others if needed
-            try audioSession.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker, .allowBluetooth])
+            try audioSession.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker, .allowBluetoothHFP])
             try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
         } catch {
             print("AudioSession error: \(error)")
@@ -191,10 +191,24 @@ final class MessageComposerViewModel: NSObject, ObservableObject {
         try? audioSession.setActive(true, options: .notifyOthersOnDeactivation)
 
         let utterance = AVSpeechUtterance(string: text)
-        // Use current locale voice if available
+        
+        // Select a female voice
         if let lang = Locale.preferredLanguages.first {
-            utterance.voice = AVSpeechSynthesisVoice(language: lang)
+            let voices = AVSpeechSynthesisVoice.speechVoices()
+            
+            // Try to find a high-quality female voice for the user's language
+            let femaleVoice = voices.first { voice in
+                voice.language.hasPrefix(lang.prefix(2)) &&
+                voice.gender == .female &&
+                voice.quality == .enhanced
+            } ?? voices.first { voice in
+                voice.language.hasPrefix(lang.prefix(2)) &&
+                voice.gender == .female
+            } ?? AVSpeechSynthesisVoice(language: lang)
+            
+            utterance.voice = femaleVoice
         }
+        
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.95
         utterance.pitchMultiplier = 1.0
         utterance.postUtteranceDelay = 0.0
