@@ -30,7 +30,8 @@ struct ContentView: View {
     @State private var messages: [Message] = []
     @State private var previewImage: PreviewImage?
     @State private var previewDocument: PreviewDocument?
-
+    @State private var isSearching: Bool = false
+    
     var body: some View {
         VStack(spacing: 12) {
             Text("ATOM AI Assistant")
@@ -39,7 +40,23 @@ struct ContentView: View {
 
             MessageComposerView { message, images, documents in
                 messages.append(Message(text: message, images: images, documents: documents))
+                
+                guard !isSearching else { return }
+
+                    // Show only one Q&A at a time
+                    messages.removeAll()
+
+                
                 // TODO: trigger your send action here
+                isSearching = true
+                Task {
+                    let answer = SemanticSearch.shared.search(query: message)
+                    await MainActor.run {
+                        self.isSearching = false
+                        self.messages.append(Message(text: answer, images: [], documents: []))
+                    }
+                }
+                
             }
 
             ScrollView {
@@ -49,6 +66,7 @@ struct ContentView: View {
                             if !message.text.isEmpty {
                                 Text(message.text)
                                     .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemGroupedBackground)))
+                                    .font(.title3)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             

@@ -92,6 +92,7 @@ struct MessageComposerView: View {
                         Text("Type a message or use the mic…")
                             .foregroundStyle(Color.secondary)
                             .padding(.top, 6)
+                            .font(.title3)
                             .padding(.horizontal, 20)
                             .accessibilityHidden(true)
                     }
